@@ -1,0 +1,332 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+model Cliente {
+  id            Int      @id @default(autoincrement())
+  nombre        String
+  telefono      String?
+  direccion     String? // Útil para envíos a construcciones
+  nit           String? // Para temas de facturación si aplica
+  limiteCredito Decimal  @default(0) // Cuánto crédito le permites
+  saldoActual   Decimal  @default(0) // Cuánto debe actualmente
+  abonos        Abono[]
+  ventas        Venta[] // Relación con sus compras
+  activo        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([nombre])
+  @@index([activo, nombre])   // Listado filtrado
+  @@index([saldoActual])      // Top deudores
+}
+
+model Producto {
+  id           Int     @id @default(autoincrement())
+  nombre       String
+  descripcion  String?
+  codigoBarras String? @unique
+
+  // Precios y Stock
+  precioCompra Decimal // Usamos Decimal en lugar de Float para evitar errores de redondeo en dinero
+  precioVenta  Decimal
+  stock        Decimal @default(0)
+  stockMinimo  Decimal @default(5)
+
+  activo        Boolean                @default(true) // true = visible, false = papelera
+  detallesVenta DetalleVenta[]
+  // Relaciones
+  categoria     Categoria              @relation(fields: [categoriaId], references: [id])
+  categoriaId   Int
+  marca         Marca                  @relation(fields: [marcaId], references: [id])
+  marcaId       Int
+  movimientos   MovimientoInventario[]
+
+  unidadMedida   UnidadMedida @relation(fields: [unidadMedidaId], references: [id])
+  unidadMedidaId Int
+
+  imagen    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nombre])
+  @@index([categoriaId])
+  @@index([marcaId])
+}
+
+model UnidadMedida {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique // Ej: "Unidad", "Libra", "Quintal", "Metro"
+  codigo    String? // Ej: "UND", "LB", "QQ", "MT"
+  productos Producto[]
+}
+
+model Categoria {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  activo    Boolean    @default(true) // <--- NUEVO CAMPO
+  productos Producto[]
+}
+
+model Marca {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  activo    Boolean    @default(true) // <--- NUEVO CAMPO
+  productos Producto[]
+}
+
+model MovimientoInventario {
+  id Int @id @default(autoincrement())
+
+  // Relación con el producto
+  producto   Producto @relation(fields: [productoId], references: [id])
+  productoId Int
+
+  tipo     String  // "ENTRADA" o "SALIDA"
+  cantidad Decimal // 🔥 FIX: era Int, ahora soporta 0.5 metros
+  motivo   String? // Ej: "Compra inicial", "Venta", "Ajuste por daño"
+
+  // --- RELACIÓN CON USUARIO (CORREGIDO) ---
+  usuarioId Int?
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
+
+  // --- ELIMINÉ LA LÍNEA DE ABAJO PORQUE CAUSABA EL CONFLICTO ---
+  // usuario    String    @default("Admin") 
+
+  createdAt DateTime @default(now())
+
+  @@index([productoId])
+  @@index([createdAt])
+}
+
+model Venta {
+  id            Int       @id @default(autoincrement())
+  total         Decimal
+  
+  // 🔥 NUEVOS CAMPOS PARA PAGOS MIXTOS
+  pagoEfectivo  Decimal   @default(0)  // Efectivo recibido
+  pagoDeposito  Decimal   @default(0)  // Monto depositado
+  pagoCredito   Decimal   @default(0)  // Saldo pendiente
+  
+  // Metadatos del depósito
+  referenciaBancaria String?            // 🔥 FIX: removido @unique - boletas duplicadas en ventanilla
+  bancoDeposito      String?  // Opcional: nombre del banco
+  
+  // MANTENER para compatibilidad temporal
+  pagoCon       Decimal   @default(0)  // 🔥 FIX: @default evita error si no se envía
+  cambio        Decimal   @default(0)  // 🔥 FIX: idem
+  
+  clienteId     Int?
+  cliente       Cliente?  @relation(fields: [clienteId], references: [id])
+  usuarioId     Int?
+  usuario       Usuario?  @relation(fields: [usuarioId], references: [id])
+  
+  estadoPago    String    @default("PAGADO") // "PAGADO", "PENDIENTE"
+  estadoEntrega String    @default("ENTREGADO")
+  
+  // 🔥 DEPRECAR ESTE CAMPO (mantener por migración)
+  tipoPago      String    @default("CONTADO") // Será obsoleto
+  
+  fechaEntrega  DateTime?
+  notas         String?
+  abonos        Abono[]
+
+  // Auditoría
+  anulada         Boolean   @default(false)
+  motivoAnulacion String?
+  anuladaPorId    Int?
+  anuladaPor      Usuario?  @relation("VentasAnuladas", fields: [anuladaPorId], references: [id])
+  fechaAnulacion  DateTime?
+
+  createdAt DateTime       @default(now())
+  detalles  DetalleVenta[]
+
+  @@index([createdAt])
+  @@index([clienteId])
+  @@index([referenciaBancaria])
+  @@index([anulada, createdAt])    // Dashboard y reportes filtrados
+  @@index([estadoPago, createdAt]) // Filtros por estado de pago
+  @@index([usuarioId, createdAt])  // Reportes por vendedor
+}
+
+model DetalleVenta {
+  id                Int      @id @default(autoincrement())
+  ventaId           Int
+  venta             Venta    @relation(fields: [ventaId], references: [id])
+  productoId        Int
+  producto          Producto @relation(fields: [productoId], references: [id])
+  cantidad          Decimal  // 🔥 FIX: era Int, truncaba 0.5 → 0
+  precioUnit        Decimal
+  descuento         Decimal  @default(0) // Descuento en Q aplicado a esta línea
+  subtotal          Decimal
+  cantidadEntregada Decimal  @default(0) // Para entregas parciales
+
+  @@index([ventaId])     // JOIN con Venta (crítico para performance)
+  @@index([productoId])  // Reportes por producto
+}
+
+model Abono {
+  id              Int       @id @default(autoincrement())
+  monto           Decimal
+  
+  // 🔥 NUEVOS CAMPOS PARA PAGOS MIXTOS EN ABONOS
+  pagoEfectivo    Decimal   @default(0)
+  pagoDeposito    Decimal   @default(0)
+  referenciaBancaria String?           // 🔥 FIX: removido @unique
+  bancoDeposito      String?
+  
+  fecha           DateTime  @default(now())
+  nota            String?
+  ventaId         Int?
+  venta           Venta?    @relation(fields: [ventaId], references: [id])
+  clienteId       Int
+  cliente         Cliente   @relation(fields: [clienteId], references: [id])
+  usuarioId       Int?
+  usuario         Usuario?  @relation("AbonosCreados", fields: [usuarioId], references: [id])
+  
+  // Auditoría
+  anulado         Boolean   @default(false)
+  motivoAnulacion String?
+  anuladoPorId    Int?
+  anuladoPor      Usuario?  @relation("AbonosAnulados", fields: [anuladoPorId], references: [id])
+  fechaAnulacion  DateTime?
+  
+  @@index([referenciaBancaria])
+  @@index([ventaId, anulado])              // Cálculo de saldos por venta
+  @@index([clienteId, fecha])              // Historial de cliente
+  @@index([fecha])                         // Reportes por rango de fecha
+  @@index([clienteId, anulado])            // Saldos reales por cliente
+  // 🔥 FIX #12: índice compuesto para acelerar las 3 queries de recalcularSaldoCliente
+  // (filtra por clienteId + anulado + ventaId en cada aggregate de saldo canónico)
+  @@index([clienteId, anulado, ventaId])
+}
+
+model Configuracion {
+  id           Int     @id @default(autoincrement())
+  nombre       String  @default("Mi Ferretería")
+  direccion    String  @default("Ciudad")
+  telefono     String?
+  nit          String?
+  mensajeFinal String? @default("¡Gracias por su compra!")
+}
+
+model MovimientoCaja {
+  id Int @id @default(autoincrement())
+
+  cajaSesionId Int
+  cajaSesion   CajaSesion @relation(fields: [cajaSesionId], references: [id])
+
+  tipo        String // "INGRESO", "EGRESO"
+  
+  // ✅ USAR String en lugar de enum
+  metodoPago  String @default("EFECTIVO") // "EFECTIVO", "DEPOSITO", "TRANSFERENCIA"
+  
+  monto       Decimal
+  descripcion String
+
+  // Metadatos para depósitos
+  referenciaDeposito String?
+  bancoDeposito      String?
+
+  usuarioId Int?
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
+  ventaId   Int?
+  fecha     DateTime @default(now())
+  
+  @@index([metodoPago])
+  @@index([referenciaDeposito])
+  @@index([cajaSesionId, fecha])  // Consultas por sesión de caja
+  @@index([tipo, fecha])          // Filtros INGRESO/EGRESO
+}
+
+
+model CierreCaja {
+  id    Int      @id @default(autoincrement())
+  fecha DateTime @default(now())
+
+  apertura       Decimal
+  ventasEfectivo Decimal
+  ingresos       Decimal
+  egresos        Decimal
+  saldoFinal     Decimal
+
+  usuario String? @default("Admin")
+  notas   String? // Por si sobró o faltó dinero y quieren anotarlo
+}
+
+model CajaSesion {
+  id          Int       @id @default(autoincrement())
+  fechaInicio DateTime  @default(now())
+  fechaFin    DateTime? // Se llena cuando cierras caja
+
+  saldoInicial Decimal // Con cuánto abriste (ej: Q100)
+  saldoFinal   Decimal? // Con cuánto cerraste
+
+  estado  String @default("ABIERTA") // "ABIERTA", "CERRADA"
+  usuario String // Quién abrió la caja (mantenido para compatibilidad de datos existentes)
+
+  // 🔥 FIX #9: FK a Usuario para trazabilidad correcta (antes era solo String libre)
+  usuarioId  Int?
+  usuarioRel Usuario? @relation("CajaSesionesAbiertas", fields: [usuarioId], references: [id])
+
+  // Relación con los movimientos de dinero de ESTA sesión
+  movimientos MovimientoCaja[]
+
+  @@index([estado])              // Buscar sesión abierta rápidamente
+  @@index([fechaInicio])         // Históricos por fecha
+  @@index([usuarioId])           // Historial de cajas por usuario
+}
+
+model Usuario {
+  id              Int                    @id @default(autoincrement())
+  nombre          String
+  username        String                 @unique
+  password        String
+  rol             String // "ADMIN", "VENDEDOR"
+  permisos        String                 @default("[]") // <--- NUEVO CAMPO (Guardaremos un JSON string)
+  activo          Boolean                @default(true)
+  ventasAnuladas  Venta[]                @relation("VentasAnuladas")
+  abonosAnulados  Abono[]                @relation("AbonosAnulados")
+  abonosCreados   Abono[]                @relation("AbonosCreados")
+  createdAt       DateTime               @default(now())
+  movimientos     MovimientoInventario[]
+  movimientosCaja MovimientoCaja[]
+  ventas          Venta[]
+  auditorias      Auditoria[]
+  // 🔥 FIX #9: relación inversa de CajaSesion
+  cajaSesiones    CajaSesion[]           @relation("CajaSesionesAbiertas")
+}
+
+// 🔥 FIX #3b: Tabla de bancos para normalizar nombres
+model Banco {
+  id        Int      @id @default(autoincrement())
+  nombre    String   @unique  // "BANRURAL", "G&T CONTINENTAL", etc.
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// 🔥 Tabla de auditoría para eventos críticos
+model Auditoria {
+  id          Int      @id @default(autoincrement())
+  accion      String   // "PRODUCTO_DESACTIVADO", "VENTA_ANULADA", "PRECIO_MODIFICADO", "CAJA_ABIERTA", "CAJA_CERRADA"
+  entidad     String   // "Producto", "Venta", "Abono", "Caja"
+  entidadId   Int?     // ID del registro afectado
+  descripcion String   // Detalle legible
+  usuarioId   Int?
+  usuario     Usuario? @relation(fields: [usuarioId], references: [id])
+  createdAt   DateTime @default(now())
+
+ @@index([accion])
+  @@index([entidad, entidadId])
+  @@index([createdAt])              // Filtros por rango de fecha en panel de auditoría
+  @@index([usuarioId, createdAt])   // Auditoría por usuario
+
+}

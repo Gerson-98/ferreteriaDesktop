@@ -1,0 +1,9 @@
+-- CreateTable
+CREATE TABLE "Abono" (
+    "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    "monto" DECIMAL NOT NULL,
+    "fecha" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "nota" TEXT,
+    "clienteId" INTEGER NOT NULL,
+    CONSTRAINT "Abono_clienteId_fkey" FOREIGN KEY ("clienteId") REFERENCES "Cliente" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);

@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* Usamos CSS normal para evitar errores y forzar el color claro en toda la app */
+body {
+  background-color: #f8fafc; /* Color gris muy claro (slate-50) */
+  color: #1e293b;            /* Color texto oscuro (slate-800) */
+}

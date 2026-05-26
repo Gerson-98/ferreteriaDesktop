@@ -1,0 +1,30 @@
+# Dependencias (Pesadísimas y Claude no necesita leerlas)
+node_modules/
+
+# Carpetas de compilación y salida (Código generado automáticamente)
+dist/
+dist-electron/
+build/
+release/
+
+# Archivos de bloqueo de dependencias (Contienen miles de líneas repetitivas)
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Archivos comprimidos y temporales
+src.rar
+*.zip
+*.tar.gz
+
+# Archivos de configuración de entorno (SEGURIDAD: Evita que Claude lea tus llaves o contraseñas)
+.env
+.env.*
+
+# Multimedia y assets estáticos (Imágenes/logos que no son código)
+public/
+
+# Archivos internos de herramientas
+.claude/
+.git/
+.vscode/
