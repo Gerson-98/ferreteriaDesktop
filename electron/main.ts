@@ -2628,6 +2628,22 @@ ipcMain.handle(
         throw new Error("El carrito está vacío o es inválido");
       }
 
+      // 🛡️ FIX CRÍTICO: Recalcular total en backend desde el carrito.
+      // Evita que un bug de redondeo en el frontend grabe una venta con total
+      // distinto a la suma real de los detalles (desfasaría reportes de utilidad).
+      const totalRecalculado = carrito.reduce((acc: number, item: any) => {
+        const precio = Number(item.precioVenta) || 0;
+        const cantidad = Number(item.cantidadVenta) || 0;
+        const descuento = Number(item.descuento) || 0;
+        return acc + (precio * cantidad - descuento);
+      }, 0);
+
+      if (Math.abs(totalRecalculado - Number(total)) > 0.01) {
+        throw new Error(
+          `⛔ Total inconsistente: enviado Q${Number(total).toFixed(2)}, calculado Q${totalRecalculado.toFixed(2)}. Reinicia la venta.`,
+        );
+      }
+
       // 🛡️ P2 FIX: Recuperar sesión desde disco si la memoria es null
       if (!sesionUsuarioActivo) await restaurarSesionDesdeArchivo();
 

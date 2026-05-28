@@ -188,7 +188,7 @@ export default function ReporteVentas() {
       // Hoja 1: Resumen
       const resumen = datos.resumen;
       const resumenRows: any[][] = [
-        ["REPORTE DE RENTABILIDAD — El Campeón"],
+        ["REPORTE DE RENTABILIDAD — Nohemy's"],
         ["Período", `${fechaInicio}  al  ${fechaFin}`],
         [],
         ["INDICADOR", "VALOR"],
@@ -430,7 +430,7 @@ export default function ReporteVentas() {
               <KPI
                 label="Costo Mercancía"
                 value={Q(datos.resumen.totalCosto)}
-                sub="Precio compra × qty"
+                sub="Precio compra × cantidad"
                 color="amber"
               />
             )}

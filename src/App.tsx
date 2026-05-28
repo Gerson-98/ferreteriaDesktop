@@ -237,7 +237,7 @@ function AppContenido() {
           {!colapsado && (
             <div className="overflow-hidden">
               <h1 className="text-lg font-black text-slate-800 flex items-center gap-2 whitespace-nowrap">
-                <span className="text-blue-600 text-xl">⚡</span> El Campeón
+                <span className="text-blue-600 text-xl">⚡</span>Nohemy's
               </h1>
               <div className="mt-1 text-xs">
                 <p className="font-bold text-slate-600 truncate">

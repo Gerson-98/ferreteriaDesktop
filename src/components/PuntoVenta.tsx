@@ -80,16 +80,18 @@ export default function PuntoVenta({ usuario }: { usuario: any }) {
 
   // ── Búsqueda ──────────────────────────────────────────────────────────────
   const productosBusqueda = useMemo(() => {
-    if (busqueda.length < 2) return [];
+    const activos = inventarioCompleto.filter(
+      (p: any) => p.activo !== false,
+    );
+    if (busqueda.length < 2) return activos.slice(0, 24);
     const query = busqueda.toLowerCase();
-    return inventarioCompleto
+    return activos
       .filter(
         (p: any) =>
-          p.activo !== false &&
-          (p.nombre.toLowerCase().includes(query) ||
-            p.codigoBarras?.includes(busqueda)),
+          p.nombre.toLowerCase().includes(query) ||
+          p.codigoBarras?.includes(busqueda),
       )
-      .slice(0, 20);
+      .slice(0, 24);
   }, [busqueda, inventarioCompleto]);
 
   const clientesFiltrados = useMemo(() => {
@@ -386,7 +388,7 @@ export default function PuntoVenta({ usuario }: { usuario: any }) {
         {/* ── IZQUIERDA: BÚSQUEDA + CARRITO ─────────────────────── */}
         <div className="w-2/3 flex flex-col gap-4 overflow-hidden">
           {/* Buscador */}
-          <div className="relative shrink-0">
+          <div className="shrink-0">
             <input
               ref={inputBuscadorRef}
               type="text"
@@ -397,36 +399,59 @@ export default function PuntoVenta({ usuario }: { usuario: any }) {
               onChange={(e) => setBusqueda(e.target.value)}
               disabled={procesando}
             />
-            {productosBusqueda.length > 0 && (
-              <div className="absolute top-full left-0 w-full bg-white border border-slate-200 mt-2 rounded-2xl shadow-2xl z-50 max-h-96 overflow-y-auto p-2">
+          </div>
+
+          {/* Grid de tarjetas de productos */}
+          <div className="flex-[3] bg-white rounded-3xl border border-slate-200 p-4 overflow-y-auto shadow-sm">
+            {productosBusqueda.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-slate-400 text-lg flex-col">
+                <span className="text-4xl mb-2 opacity-50">🔍</span>
+                Sin resultados
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                 {productosBusqueda.map((p) => (
-                  <div
+                  <button
                     key={p.id}
                     onClick={() => agregarAlCarrito(p)}
-                    className="flex justify-between items-center p-4 hover:bg-blue-50 rounded-xl cursor-pointer transition-colors group"
+                    disabled={procesando}
+                    className="bg-white border-2 border-slate-200 rounded-2xl overflow-hidden hover:border-blue-500 hover:shadow-xl hover:shadow-blue-100 transition-all active:scale-95 group text-left disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <div>
-                      <p className="font-bold text-slate-700 group-hover:text-blue-700">
+                    <div className="aspect-square bg-slate-50 flex items-center justify-center overflow-hidden">
+                      {p.imagen ? (
+                        <img
+                          src={`media://${p.imagen}`}
+                          alt={p.nombre}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = "none";
+                          }}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <span className="text-5xl opacity-40">📦</span>
+                      )}
+                    </div>
+                    <div className="p-3 space-y-1">
+                      <p className="font-bold text-slate-700 text-sm truncate group-hover:text-blue-700">
                         {p.nombre}
                       </p>
-                      <p className="text-sm font-bold text-slate-600 mt-1">
-                        Stock: {p.stock} •{" "}
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-slate-400 font-bold">
+                          Stock: {p.stock}
+                        </span>
                         <span className="font-black text-blue-600 text-base">
                           Q{Number(p.precioVenta || 0).toFixed(2)}
                         </span>
-                      </p>
+                      </div>
                     </div>
-                    <div className="text-emerald-600 font-black bg-emerald-50 px-3 py-1 rounded-lg">
-                      Agregar +
-                    </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
           </div>
 
           {/* Carrito */}
-          <div className="flex-1 bg-white rounded-3xl border border-slate-200 p-6 overflow-y-auto shadow-sm">
+          <div className="flex-[2] bg-white rounded-3xl border border-slate-200 p-6 overflow-y-auto shadow-sm">
             {carrito.length === 0 ? (
               <div className="flex items-center justify-center h-full text-slate-400 text-lg flex-col">
                 <span className="text-4xl mb-2 opacity-50">🛒</span>
